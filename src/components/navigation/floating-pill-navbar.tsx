@@ -74,7 +74,7 @@ export function FloatingPillNavbar({
                 className={cn(
                   "flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
                   active
-                    ? "bg-primary text-white shadow-sm"
+                   ? "bg-primary text-primary-foreground shadow-sm"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 )}
                 aria-label={item.label}

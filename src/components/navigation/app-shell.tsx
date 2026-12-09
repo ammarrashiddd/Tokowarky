@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, PackageCheck } from "lucide-react";
 import { FloatingPillNavbar } from "./floating-pill-navbar";
-import { RadialSidebar } from "./radial-sidebar";
+import { MinimalistFloatingSidebar } from "./minimalist-floating-sidebar";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { ProductColorBadge } from "@/components/ui/product-icon";
 import { Badge, Button } from "@/components/ui/primitives";
@@ -34,8 +34,37 @@ export function AppShell({
   }, []);
 
   useEffect(() => {
-    loadLowStock();
-  }, [loadLowStock]);
+    let active = true;
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      void fetch("/api/products?lowStockOnly=true", { cache: "no-store" })
+        .then(async (res) => (res.ok ? res.json() : null))
+        .then((json) => {
+          if (active && json) setLowStock(json.data ?? []);
+        })
+        .catch(() => {
+          // silent background check
+        });
+    };
+
+    refresh();
+    // Auto-refresh setiap 45 detik (<= 1 menit sesuai Project Plan) saat tab aktif
+    const intervalId = window.setInterval(refresh, 45_000);
+    const onStockUpdated = () => refresh();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+
+    window.addEventListener("warky:stock-updated", onStockUpdated);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("warky:stock-updated", onStockUpdated);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
 
   return (
     <div className="min-h-screen bg-background pb-16">
@@ -48,9 +77,9 @@ export function AppShell({
         }}
       />
 
-      <RadialSidebar role={user.role} />
+      <MinimalistFloatingSidebar role={user.role} />
 
-      <main className="mx-auto mt-6 w-full max-w-6xl px-4 sm:px-6 md:pl-20">
+      <main className="mx-auto mt-6 w-full max-w-6xl px-4 sm:px-6 md:pl-24">
         {children}
       </main>
 

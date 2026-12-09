@@ -80,7 +80,6 @@ export default function ProductsPage() {
   const [importing, setImporting] = useState(false);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
     try {
       const [pRes, cRes] = await Promise.all([
         fetch(`/api/products?includeArchived=${showArchived}`, {
@@ -382,7 +381,7 @@ export default function ProductsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-[28px] leading-9 font-semibold text-heading">
             Master Data Barang &amp; Kategori
           </h1>
           <p className="mt-1 text-sm text-slate-500">

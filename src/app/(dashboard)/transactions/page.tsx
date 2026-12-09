@@ -1,11 +1,25 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Search, Eye, Ban, RefreshCw } from "lucide-react";
+import {
+  Search,
+  Eye,
+  Ban,
+  RefreshCw,
+  Wallet,
+  QrCode,
+  Layers,
+  ShoppingCart,
+  PackagePlus,
+  CreditCard,
+  CircleDot,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Card, Button, Badge, Input, Label } from "@/components/ui/primitives";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { formatRupiah, formatDateTimeJakarta } from "@/lib/utils";
+import { useSession } from "next-auth/react";
 
 interface TxRecord {
   id: string;
@@ -13,6 +27,10 @@ interface TxRecord {
   type: string;
   source: string;
   payment_method: string;
+  cash_received: number | null;
+  change_amount: number | null;
+  payment_confirmed: boolean | null;
+  is_reconciled?: boolean;
   status: string;
   total: number;
   void_reason: string | null;
@@ -33,19 +51,25 @@ export default function TransactionsPage() {
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
+  const [paymentFilter, setPaymentFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const { data: session } = useSession();
+  const isOwner = session?.user?.role === "owner";
 
   const [selectedTx, setSelectedTx] = useState<TxRecord | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [voiding, setVoiding] = useState(false);
 
   const loadTx = useCallback(async () => {
-    setLoading(true);
     try {
       const params = new URLSearchParams();
       params.set("limit", "100");
+      params.set("page", String(page));
       if (q.trim()) params.set("q", q.trim());
       if (statusFilter) params.set("status", statusFilter);
       if (typeFilter) params.set("type", typeFilter);
+      if (paymentFilter) params.set("paymentMethod", paymentFilter);
 
       const res = await fetch(`/api/transactions?${params.toString()}`, {
         cache: "no-store",
@@ -53,11 +77,12 @@ export default function TransactionsPage() {
       if (res.ok) {
         const json = await res.json();
         setTransactions(json.data ?? []);
+        setTotalPages(json.pagination?.totalPages ?? 1);
       }
     } finally {
       setLoading(false);
     }
-  }, [q, statusFilter, typeFilter]);
+  }, [q, statusFilter, typeFilter, paymentFilter, page]);
 
   useEffect(() => {
     loadTx();
@@ -84,6 +109,7 @@ export default function TransactionsPage() {
       }
 
       toast.success("Transaksi dibatalkan (void) & stok otomatis dikembalikan.");
+      window.dispatchEvent(new Event("warky:stock-updated"));
       setSelectedTx(json.data);
       setVoidReason("");
       loadTx();
@@ -96,7 +122,7 @@ export default function TransactionsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-[28px] leading-9 font-semibold text-heading">
             Riwayat Transaksi
           </h1>
           <p className="mt-1 text-sm text-slate-500">
@@ -118,27 +144,79 @@ export default function TransactionsPage() {
             placeholder="Cari kode transaksi, SKU, atau nama barang..."
             className="pl-9"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setPage(1);
+              setQ(e.target.value);
+            }}
           />
         </div>
-        <select
+        <FilterDropdown
+          ariaLabel="Filter jenis transaksi"
           value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm"
-        >
-          <option value="">Semua Jenis</option>
-          <option value="sale">Penjualan (Sale)</option>
-          <option value="purchase">Kulakan (Purchase)</option>
-        </select>
-        <select
+          onChange={(val) => {
+            setPage(1);
+            setTypeFilter(val);
+          }}
+          options={[
+            { value: "", label: "Semua Jenis", icon: Layers },
+            {
+              value: "sale",
+              label: "Penjualan",
+              icon: ShoppingCart,
+              iconClassName: "text-primary",
+            },
+            {
+              value: "purchase",
+              label: "Kulakan",
+              icon: PackagePlus,
+              iconClassName: "text-sky-600",
+            },
+          ]}
+        />
+        <FilterDropdown
+          ariaLabel="Filter status transaksi"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm"
-        >
-          <option value="">Semua Status</option>
-          <option value="completed">Selesai</option>
-          <option value="void">Dibatalkan (Void)</option>
-        </select>
+          onChange={(val) => {
+            setPage(1);
+            setStatusFilter(val);
+          }}
+          options={[
+            { value: "", label: "Semua Status", icon: CircleDot },
+            {
+              value: "completed",
+              label: "Selesai",
+              dotClassName: "bg-emerald-500",
+            },
+            {
+              value: "void",
+              label: "Void",
+              dotClassName: "bg-red-500",
+            },
+          ]}
+        />
+        <FilterDropdown
+          ariaLabel="Filter metode pembayaran"
+          value={paymentFilter}
+          onChange={(val) => {
+            setPage(1);
+            setPaymentFilter(val);
+          }}
+          options={[
+            { value: "", label: "Semua Metode", icon: CreditCard },
+            {
+              value: "CASH",
+              label: "Tunai",
+              icon: Wallet,
+              iconClassName: "text-emerald-600",
+            },
+            {
+              value: "QRIS",
+              label: "QRIS",
+              icon: QrCode,
+              iconClassName: "text-sky-600",
+            },
+          ]}
+        />
       </div>
 
       {/* Table */}
@@ -149,7 +227,8 @@ export default function TransactionsPage() {
               <tr className="border-b border-slate-100 bg-slate-50/70 text-xs text-slate-500">
                 <th className="px-4 py-3 font-medium">Kode &amp; Waktu</th>
                 <th className="px-4 py-3 font-medium">Jenis</th>
-                <th className="px-4 py-3 font-medium">Kanal / Bayar</th>
+                <th className="px-4 py-3 font-medium">Kanal</th>
+                <th className="px-4 py-3 font-medium">Metode Pembayaran</th>
                 <th className="px-4 py-3 font-medium">Item</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 text-right font-medium">Total</th>
@@ -159,13 +238,13 @@ export default function TransactionsPage() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
                     Memuat transaksi...
                   </td>
                 </tr>
               ) : transactions.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
                     Tidak ada transaksi yang cocok.
                   </td>
                 </tr>
@@ -193,7 +272,16 @@ export default function TransactionsPage() {
                       </Badge>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">
-                      {tx.source} · {tx.payment_method}
+                      {tx.source === "walk-in" ? "Walk-in (Toko)" : tx.source}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600">
+                      {tx.payment_method === "CASH" ? (
+                        <Badge variant="success"><Wallet className="h-3 w-3" />Tunai</Badge>
+                      ) : tx.payment_method === "QRIS" ? (
+                        <Badge variant="info"><QrCode className="h-3 w-3" />QRIS</Badge>
+                      ) : (
+                        "Tidak tersedia"
+                      )}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 max-w-[200px] truncate">
                       {tx.transaction_items
@@ -222,6 +310,25 @@ export default function TransactionsPage() {
           </table>
         </div>
       </Card>
+      <div className="flex items-center justify-end gap-3 text-sm text-slate-600">
+        <span>Halaman {page} dari {totalPages}</span>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setPage((current) => Math.max(1, current - 1))}
+          disabled={page <= 1 || loading}
+        >
+          Sebelumnya
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+          disabled={page >= totalPages || loading}
+        >
+          Berikutnya
+        </Button>
+      </div>
 
       {/* Transaction Detail & Void Bottom Sheet */}
       <BottomSheet
@@ -245,12 +352,57 @@ export default function TransactionsPage() {
                 {selectedTx.status === "void" ? "Dibatalkan (Void)" : "Selesai"}
               </Badge>
               <Badge variant="outline">{selectedTx.source}</Badge>
-              <Badge variant="outline">{selectedTx.payment_method}</Badge>
+              <Badge variant="outline">
+                {selectedTx.payment_method === "CASH"
+                  ? "Tunai"
+                  : selectedTx.payment_method === "QRIS"
+                  ? "QRIS"
+                  : "Tidak tersedia"}
+              </Badge>
             </div>
 
             {selectedTx.void_reason && (
-              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+              <div className="rounded-xl border border-danger/20 bg-danger-subtle p-3 text-xs text-danger-foreground">
                 <strong>Alasan Void:</strong> {selectedTx.void_reason}
+              </div>
+            )}
+
+            {selectedTx.payment_method === "CASH" && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+                <p>
+                  Uang diterima:{" "}
+                  {selectedTx.cash_received == null
+                    ? "Tidak tersedia"
+                    : formatRupiah(selectedTx.cash_received)}
+                </p>
+                <p>
+                  Kembalian:{" "}
+                  {selectedTx.change_amount == null
+                    ? "Tidak tersedia"
+                    : formatRupiah(selectedTx.change_amount)}
+                </p>
+              </div>
+            )}
+            {selectedTx.payment_method === "QRIS" && (
+              <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm">
+                <p>
+                  Konfirmasi manual kasir:{" "}
+                  {selectedTx.payment_confirmed === true
+                    ? "Dikonfirmasi"
+                    : selectedTx.payment_confirmed === false
+                    ? "Belum dikonfirmasi"
+                    : "Tidak tersedia"}
+                </p>
+                {isOwner && (
+                  <p>
+                    Rekonsiliasi Owner:{" "}
+                    {selectedTx.is_reconciled === undefined
+                      ? "Tidak tersedia"
+                      : selectedTx.is_reconciled
+                      ? "Sudah direkonsiliasi"
+                      : "Belum direkonsiliasi"}
+                  </p>
+                )}
               </div>
             )}
 
@@ -282,7 +434,7 @@ export default function TransactionsPage() {
               </div>
             </div>
 
-            {selectedTx.type === "sale" && selectedTx.status === "completed" && (
+            {isOwner && selectedTx.type === "sale" && selectedTx.status === "completed" && (
               <div className="rounded-2xl border border-red-200/80 bg-red-50/40 p-4 space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-red-700">
                   <Ban className="h-4 w-4" />

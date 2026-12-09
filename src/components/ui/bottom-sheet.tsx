@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -12,6 +12,7 @@ interface BottomSheetProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   maxWidthClass?: string;
+  hideCloseButton?: boolean;
 }
 
 export function BottomSheet({
@@ -22,6 +23,7 @@ export function BottomSheet({
   children,
   footer,
   maxWidthClass = "max-w-2xl",
+  hideCloseButton = false,
 }: BottomSheetProps) {
   const [dragY, setDragY] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -30,15 +32,17 @@ export function BottomSheet({
   const startYRef = useRef(0);
   const startTimeRef = useRef(0);
 
+  const handleClose = useCallback(() => {
+    setDragY(0);
+    setExpanded(false);
+    setIsDragging(false);
+    onClose();
+  }, [onClose]);
+
   useEffect(() => {
-    if (!open) {
-      setDragY(0);
-      setExpanded(false);
-      setIsDragging(false);
-      return;
-    }
+    if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") handleClose();
     };
     document.addEventListener("keydown", handleKey);
     document.body.style.overflow = "hidden";
@@ -46,7 +50,7 @@ export function BottomSheet({
       document.removeEventListener("keydown", handleKey);
       document.body.style.overflow = "";
     };
-  }, [open, onClose]);
+  }, [open, handleClose]);
 
   if (!open) return null;
 
@@ -83,8 +87,7 @@ export function BottomSheet({
         setExpanded(false);
         setDragY(0);
       } else {
-        setDragY(0);
-        onClose();
+        handleClose();
       }
       return;
     }
@@ -104,7 +107,7 @@ export function BottomSheet({
       className="fixed inset-0 z-50 flex items-end justify-center animate-in fade-in duration-150"
       style={{ backgroundColor: `rgba(2, 6, 23, ${backdropOpacity})` }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleClose();
       }}
       role="dialog"
       aria-modal="true"
@@ -156,15 +159,17 @@ export function BottomSheet({
               <p className="mt-0.5 text-sm text-slate-500">{description}</p>
             )}
           </div>
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onClose}
-            className="rounded-full p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-            aria-label="Tutup panel"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          {!hideCloseButton && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={handleClose}
+              className="rounded-full p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Tutup panel"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
 
         {/* Scrollable body */}
